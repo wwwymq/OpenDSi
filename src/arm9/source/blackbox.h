@@ -50,12 +50,8 @@ BOX_FN static void box_fault(void)
 #define TWS(s) ({ static const char x_[] __attribute__((section(".twl.rodata"))) = s; (const char *)x_; })
 #define BOX_WAIT 3u                                             // word 14: no fault; words 52-75 = return addresses of the main program, word 15 = seconds since the start
 static uint32_t main_thr __attribute__((section(".twl.bss"))), card_n __attribute__((section(".twl.bss"))), card_beat __attribute__((section(".twl.bss"))), card_t __attribute__((section(".twl.bss")));
-#if defined(COTHREAD_INFO_FLAGS_WAIT_OFFSET) && defined(COTHREAD_WAITING)
 extern void *cothread_list;                                     // the library's list; at the start of the program only the main program is in it (cothread_get_current would move the library by 12 bytes)
 TWL static void main_thr_set(void) { if (!main_thr) main_thr = (uint32_t)cothread_list; }
-#else
-TWL static void main_thr_set(void) { (void)main_thr; }           // BlocksDS 2.1 libnds no longer exports cothread_list
-#endif
 static void box_dead(void);
 static inline void box_dead2(void) { box_dead(); }
 TWL static bool is_ret(uint32_t w)                              // an address with a call in front of it
@@ -121,13 +117,8 @@ TWL static bool main_waits(void)                                // watchdog IRQ,
 {
     volatile uint32_t *b = ODSI_BOX; const uint8_t *m = (const uint8_t *)main_thr; int k = 0; const uint32_t *p;
     if (!m || !b[1] || b[14]) return false;
-#if defined(COTHREAD_INFO_FLAGS_WAIT_OFFSET) && defined(COTHREAD_WAITING)
     if (m[COTHREAD_INFO_FLAGS_WAIT_OFFSET] & COTHREAD_WAITING) p = (const uint32_t *)(*(const uint32_t *)m & 0x7FFFFFFC);
-    else
-#else
-    (void)m;    // BlocksDS 2.1 libnds removed COTHREAD_WAITING; fall back to the card-command path
-#endif
-    if (card_t) { uint32_t u[2]; usr_regs(u); p = (const uint32_t *)(u[0] & ~3u); b[52] = b[9]; b[53] = u[1]; k = 2; }     // it runs, between two card commands: no report through the file system
+    else if (card_t) { uint32_t u[2]; usr_regs(u); p = (const uint32_t *)(u[0] & ~3u); b[52] = b[9]; b[53] = u[1]; k = 2; }     // it runs, between two card commands: no report through the file system
     else return false;
     if ((uint32_t)p < 0x02000000 || (uint32_t)p >= 0x02FFF000) return false;
     for (int i = 0; i < 400 && k < 24 && (i == 0 || ((uint32_t)(p + i) & 0x3FFF)); i++) if (is_ret(p[i])) b[52 + k++] = p[i];

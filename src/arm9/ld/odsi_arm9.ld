@@ -223,8 +223,9 @@ SECTIONS
         . = 0x1af44;    /* 0x0201fa64 */
         *source/main.c.o(.text.set_hw_apply .text.bot_put .text.startup.main)
         *source/gba_run.c.o(.text.*) *source/nwcode.c.o(.text.*)
-        . = 0x1bdcc;    /* 0x020208ec */
-        *source/net.c.o(.text.*) *source/clock.c.o(.text.*)
+        . = 0x1bddc;    /* 0x020208fc: +16B for i18n/UTF-8 code */
+        *source/net.c.o(.text.*)
+        /* clock.c.o moved to the late area: i18n/UTF-8 grew the menu by ~112 B */
         *source/main.c.o(.text.*)
         *source/ui.c.o(.text.ui_* .text.bro_* .text.home_*)
         *(.text.fatInitLookupCache)     /* T270 */
@@ -266,6 +267,7 @@ SECTIONS
         *(.late9x .late9x.*)
         . = ALIGN(4);
         *source/ui.c.o(.text.*) *source/upload.c.o(.text.*) *source/update.c.o(.text.*) *source/nds_patch.c.o(.text_sdk5)
+        *source/clock.c.o(.text.*)
         *(.latez)                   /* T239: after all: nothing moves */
         *swiIntrWait.c.o(.itcm .itcm.*)   /* T245: the VBlank wait of the menu: its ITCM room is for hot game code */
     } >ewram :main = 0xff

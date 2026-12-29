@@ -202,7 +202,7 @@ def zh_charset():
     cps.update(ord(c) for c in '寶夢龍劍俠傳說歷險記國語漢字體畫麵樂園戰爭紀元傳奇書頁電車頭腦體操台灣港澳臺')
     return sorted(c for c in cps if 0x80 <= c < 0x10000)
 zh_cps = zh_charset()
-def zh_font(name, px):
+def zh_font(name, px, dy=0):
     f = ImageFont.truetype(ZH_TTF, px, index=ZH_INDEX)
     asc, desc = f.getmetrics()
     data = []; gl = []
@@ -222,7 +222,7 @@ def zh_font(name, px):
                     p = xx * 4 + k
                     if p < w: b |= row[p] << (k * 2)
                 data.append(b)
-        gl.append((cp, off, w, h, bbx[0], bbx[1], adv))
+        gl.append((cp, off, w, h, bbx[0], bbx[1] + dy, adv))
     assert max(len(data), 1) < 0x1000000
     out.append('static const u8 %s_d[%d] = {' % (name, max(len(data), 1)))
     for i in range(0, len(data), 40): out.append(','.join(str(v) for v in data[i:i + 40]) + ',')
@@ -233,6 +233,9 @@ def zh_font(name, px):
     out.append('};')
     out.append('const ui_zh_font_t %s = { %d, %d, %s_g, %s_d };' % (name, len(gl), asc + desc, name, name))
     out.append('')
+# xs Chinese is matched to ui_font_xs (Nunito 10px: caps 7px high, baseline at y+11):
+# Noto CJK 9px with dy=-1 keeps the same ~11px baseline so mixed English/Chinese lines align.
+zh_font('ui_zh_xs', 9, -1)
 zh_font('ui_zh_s', 12)
 zh_font('ui_zh_m', 14)
 

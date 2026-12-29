@@ -27,6 +27,7 @@ static const tr_pair_t tr_tab[] = {
     { "X on a game adds a favorite", "在游戏上按 X 可添加收藏" },
     { "No games here", "这里没有游戏" },
     { "Copy your games to the SD card: /roms", "请把游戏复制到 SD 卡：/roms" },
+    { "Copy games to", "请将游戏复制到" },
     { "Recent and favorites", "最近与收藏" },
 
     // ui_setup.h: dialogs, Wi-Fi, region, SD test, settings, first setup

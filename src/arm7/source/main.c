@@ -7,12 +7,6 @@
 
 #include <nds/arm7/sdmmc.h>
 #include <nds/arm7/codec.h>
-
-// BlocksDS 2.1 libnds removed LIBNDS_DEFAULT_TIMER_RTC; timer 0 is used by
-// Maxmod/LibXM7 and timers 2/3 by libnds, so use timer 1 for the RTC tick.
-#ifndef LIBNDS_DEFAULT_TIMER_RTC
-#define LIBNDS_DEFAULT_TIMER_RTC 1
-#endif
 #include "../../cardeng/card.h"
 #include "../../common/odsi_shared.h"
 

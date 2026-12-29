@@ -17,6 +17,6 @@ extern const u16 ui_logo_h;
 extern const ui_img_t ui_icon_nds, ui_icon_gba, ui_icon_sd, ui_gear, ui_wifi, ui_sdg, ui_lock, ui_check, ui_back, ui_shift, ui_up;   // masks: no colors (draw_tint)
 extern const ui_img_t ui_star, ui_star_s;
 extern const ui_font_t ui_font_tab, ui_font_xs, ui_font_s, ui_font_m;
-extern const ui_zh_font_t ui_zh_s, ui_zh_m;
+extern const ui_zh_font_t ui_zh_xs, ui_zh_s, ui_zh_m;
 extern const u32 ui_jingle_rate, ui_jingle_len;
 extern const s8 ui_jingle[];

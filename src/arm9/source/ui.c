@@ -143,7 +143,7 @@ static unsigned utf8_next(const char **s)
     *s = (const char *)(p + i);
     return v;
 }
-static const ui_zh_font_t *zh_of(const ui_font_t *f) { return f == &ui_font_m ? &ui_zh_m : &ui_zh_s; }
+static const ui_zh_font_t *zh_of(const ui_font_t *f) { return f == &ui_font_m ? &ui_zh_m : f == &ui_font_xs ? &ui_zh_xs : &ui_zh_s; }
 static const ui_zh_glyph_t *zh_glyph(const ui_zh_font_t *zf, unsigned cp)
 {
     int lo = 0, hi = zf->n - 1;
@@ -811,13 +811,15 @@ static void upd_icon(u16 *fb, box_t b, bool sel, u16 c);
 static void home_item(u16 *fb, int i, bool sel)
 {
     const char *const tile_name[3] = { "NDS", "GBA", tr("SD Card") };
+    const char *const tile_path[3] = { "/roms/nds", "/roms/gba", "SD:/" };
     box_t b = home_box(i);
     u16 ic = sel ? C_WHITE : C_CYAN, tc = sel ? C_WHITE : C_TEXT;
     if (i == 5) { if (home_new) upd_icon(fb, b, sel, ic); return; }
     card(fb, b.x, b.y, b.w, b.h - 2, i < 3 ? 14 : 16, sel);
     if (i < 3) {
         draw_tint(fb, tile_img[i], b.x + 12, b.y + 13, ic, 31);
-        text_mid(fb, &ui_font_m, b.x + b.w / 2, b.y + 70, 16, tile_name[i], tc);
+        text_mid(fb, &ui_font_m, b.x + b.w / 2, b.y + 66, 16, tile_name[i], tc);
+        text_mid(fb, &ui_font_xs, b.x + b.w / 2, b.y + 84, 12, tile_path[i], sel ? C_WHITE : C_GRAY);
     } else {
         const char *t = i == 3 ? tr("Upload") : tr("Settings"); const ui_img_t *g = i == 3 ? &ui_up : &ui_gear;
         int gx = b.x + (b.w - g->w - 7 - text_w(&ui_font_m, t)) / 2;
@@ -1011,7 +1013,7 @@ static char *ent[EMAX];
 static u8 ent_isdir[EMAX];
 static int nent;
 static char pool[96 * 1024];
-static char bdir[256];
+static char bdir[256], browse_root[256];
 static int kind_of(const char *n)
 {
     const char *e = strrchr(n, '.');
@@ -1019,6 +1021,15 @@ static int kind_of(const char *n)
     if (!strcasecmp(e, ".nds") || !strcasecmp(e, ".dsi") || !strcasecmp(e, ".srl")) return 1;
     if (!strcasecmp(e, ".gba")) return 2;
     return 0;
+}
+// Browse category: 0 = SD card (everything), 1 = NDS, 2 = GBA.
+// The NDS and GBA views show only their own ROM type and hide "saves" folders
+// (other loaders keep .sav files there), so NDS saves/games never appear in GBA.
+static int browse_kind;
+static bool kind_cat(int k, int cat) { return cat == 0 ? k != 0 : k == cat; }
+static bool skip_dir_cat(const char *n, int cat)
+{
+    return cat != 0 && (!strcasecmp(n, "saves") || !strcasecmp(n, "save"));
 }
 static int ent_cmp(const void *a, const void *b) { return strcasecmp(*(char *const *)a, *(char *const *)b); }
 static void tabs_make(void);
@@ -1032,7 +1043,7 @@ static void dir_read(void)
     while ((e = readdir(d)) && nent < EMAX) {
         if (e->d_name[0] == '.') continue;
         bool isd = e->d_type == DT_DIR;
-        if (!isd && !kind_of(e->d_name)) continue;
+        if (isd ? skip_dir_cat(e->d_name, browse_kind) : !kind_cat(kind_of(e->d_name), browse_kind)) continue;
         size_t l = strlen(e->d_name) + 2;
         if (used + l > sizeof(pool)) break;
         char *p = pool + used; used += l;
@@ -1062,7 +1073,8 @@ static int pre_thread(void *arg)
         while (ok && !pre_stop && (e = readdir(d)) && n < EMAX) {
             cothread_yield();
             bool isd = e->d_type == DT_DIR;
-            if (e->d_name[0] == '.' || (!isd && !kind_of(e->d_name))) continue;
+            if (e->d_name[0] == '.' ||
+                (isd ? skip_dir_cat(e->d_name, k + 1) : !kind_cat(kind_of(e->d_name), k + 1))) continue;
             size_t l = strlen(e->d_name) + 2;
             if (used + l > sizeof(pool)) break;
             if (used + l > cap || !of) {
@@ -1092,7 +1104,7 @@ static void pre_begin(void)
 }
 static void dir_get(int k)                                          // the list from memory, or from the card
 {
-    if (k < 0 || strcmp(bdir, pre_dir[k]) || !pre_l[k].ready) { pre_end(); dir_read(); return; }
+    if (k < 0 || browse_kind != k + 1 || strcmp(bdir, pre_dir[k]) || !pre_l[k].ready) { pre_end(); dir_read(); return; }
     int n = pre_l[k].n; size_t used = 0;
     for (int i = 0; i < n; i++) {
         const char *s = pre_l[k].pool + pre_l[k].off[i]; size_t l = strlen(s + 1) + 2;
@@ -1195,8 +1207,11 @@ static void bro_list(int part)                                                  
     for (int r = part * ROWS / 2; r < (part + 1) * ROWS / 2; r++) bro_row(fb, bro_top + r, false);
     if (!part) return;
     if (!bro_cnt) {
+        char hint[96];
+        if (bro_star) snprintf(hint, sizeof(hint), "%s", tr("X on a game adds a favorite"));
+        else snprintf(hint, sizeof(hint), "%s %s", tr("Copy games to"), browse_root);
         text_mid(fb, &ui_font_s, 128, 92, 16, bro_star ? tr("No recent or favorite games yet") : tr("No games here"), C_SOFT);
-        text_mid(fb, &ui_font_xs, 128, 110, 12, bro_star ? tr("X on a game adds a favorite") : tr("Copy your games to the SD card: /roms"), C_GRAY);
+        text_mid(fb, &ui_font_xs, 128, 110, 12, hint, C_GRAY);
     }
     bro_bar();
     bot_rows(21, 192);
@@ -1221,15 +1236,14 @@ int ui_browse(int what, char *out, int out_n)
 {
     ui_open0 = tm_us();
     static int last_what = -1, tab = 1, cur, top;
-    static char root[256];
     ui_video();
     lists_load();
     polled = false;
+    browse_kind = what == UI_NDS ? 1 : what == UI_GBA ? 2 : 0;
     if (what != last_what || !bdir[0]) {
         const char *d = what == UI_NDS ? "/roms/nds" : what == UI_GBA ? "/roms/gba" : "/";
-        struct stat st;
-        if (stat(d, &st) != 0) d = (what != UI_SD && stat("/roms", &st) == 0) ? "/roms" : "/";
-        snprintf(root, sizeof(root), "%s", d); snprintf(bdir, sizeof(bdir), "%s", d);
+        snprintf(browse_root, sizeof(browse_root), "%s", d);
+        snprintf(bdir, sizeof(bdir), "%s", d);
         last_what = what; tab = 1; cur = 0; top = 0;
         dir_get(what == UI_NDS ? 0 : what == UI_GBA ? 1 : -1);
     }
@@ -1321,7 +1335,7 @@ int ui_browse(int what, char *out, int out_n)
             continue;
         }
         if (d & KEY_B) {
-            if (!strcmp(bdir, root)) return UI_BACK;
+            if (!strcmp(bdir, browse_root)) return UI_BACK;
             char *s = strrchr(bdir, '/');
             if (s == bdir) bdir[1] = 0; else *s = 0;
             dir_read(); cur = top = 0; tab = ntab > 1 ? 1 : 0;
