@@ -1138,8 +1138,26 @@ static int tab_first(int t)                                  // the first entry 
 }
 
 // The star list: recent games (newest first), then favorites (alphabetical).
-static int star_n(void) { return nrec + nfav; }
-static const char *star_path(int i) { return i < nrec ? recs[i] : favs[i - nrec]; }
+// Filtered by the current browse category so the GBA view never lists NDS games.
+static bool star_ok(const char *p) { return kind_cat(kind_of(base(p)), browse_kind); }
+static int star_n(void)
+{
+    int n = 0;
+    for (int i = 0; i < nrec; i++) if (star_ok(recs[i])) n++;
+    for (int i = 0; i < nfav; i++) if (star_ok(favs[i])) n++;
+    return n;
+}
+static const char *star_path(int i)
+{
+    for (int j = 0; j < nrec; j++) if (star_ok(recs[j])) { if (!i) return recs[j]; i--; }
+    for (int j = 0; j < nfav; j++) if (star_ok(favs[j])) { if (!i) return favs[j]; i--; }
+    return "";
+}
+static bool star_is_rec(int i)
+{
+    for (int j = 0; j < nrec; j++) if (star_ok(recs[j])) { if (!i) return true; i--; }
+    return false;
+}
 
 #define TAB_Y 3
 #define TAB_H 15
@@ -1173,7 +1191,7 @@ static void bro_row(u16 *fb, int i, bool sel)
     if (sel) rfill2(fb, ROW_X, y + 1, ROW_W, ROW_H - 2, 7, RGB(8, 23, 28), RGB(5, 20, 26), 31);
     else if (i - bro_top < ROWS - 1 && i + 1 < bro_cnt) rfill(fb, ROW_X + 6, y + ROW_H - 1, ROW_W - 12, 1, 0, C_PALE, 31);
     const char *nm; bool isd = false, fav, rec = false;
-    if (bro_star) { nm = base(star_path(i)); rec = i < nrec; fav = fav_find(star_path(i)) >= 0; }
+    if (bro_star) { nm = base(star_path(i)); rec = star_is_rec(i); fav = fav_find(star_path(i)) >= 0; }
     else { nm = ent[i]; isd = ent_isdir[i]; char p[256]; ent_path(p, i); fav = fav_find(p) >= 0; }
     int k = isd ? 0 : kind_of(nm);
     const char *tag = isd ? tr("DIR") : k == 1 ? "NDS" : "GBA";
