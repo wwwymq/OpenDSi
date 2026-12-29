@@ -5,7 +5,8 @@
 typedef struct { u16 w, h; const u16 *c; const u8 *a; } ui_img_t;   // RGB555 | 0x8000, alpha 0..31
 typedef struct { u16 off; u8 w, h; s8 x, y; u8 adv; } ui_glyph_t;
 typedef struct { u8 h; const ui_glyph_t *g; const u8 *d; } ui_font_t;
-// Chinese subset glyphs: sorted by Unicode code point, looked up by binary search.
+// Chinese glyphs: sorted by Unicode code point, looked up by binary search.
+// Glyph bitmaps in ui_zh_*_d are 2-bit alpha (0..3 -> 0,10,21,31), 4 px/byte, row-aligned ((w+3)/4).
 typedef struct { u16 cp; u32 off; u8 w, h; s8 x, y; u8 adv; } ui_zh_glyph_t;
 typedef struct { u16 n; u8 h; const ui_zh_glyph_t *g; const u8 *d; } ui_zh_font_t;
 

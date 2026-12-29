@@ -20,7 +20,7 @@
 | `src/arm9/source/ui_setup.h` | Lists, questions, keyboard, settings, Wi-Fi, SD card test, first setup |
 | `src/arm9/source/ui_upload.h` | The screen of the upload mode; Y in the game list: delete a game |
 | `src/arm9/source/upload.c`, `upload_page.c` | The web server of the upload mode and its page. `src/tools/mkupload.py` makes the page from `src/tools/ui_assets/upload.html` |
-| `src/arm9/source/ui_gfx.c`, `ui_gfx.h` | Logo, icons, fonts (Latin + Chinese subset) and jingle. Made by `src/tools/mkui.py`: do not edit |
+| `src/arm9/source/ui_gfx.c`, `ui_gfx.h` | Logo, icons, fonts (Latin 5-bit alpha + GB2312/kana 2-bit packed Chinese glyphs) and jingle. Made by `src/tools/mkui.py`: do not edit |
 | `src/arm9/source/i18n.c`, `i18n.h` | `tr()` translation table and `ui_lang` (0 English, 1 Simplified Chinese); saved in `/OpenDSi/volume.cfg` |
 | `src/tools/ui_assets/upload_zh.json` | Chinese strings for the upload web page, applied by `src/tools/mkupload.py` |
 | `src/arm9/source/clock.c` | Internet clock (NTP), regions and summer time |

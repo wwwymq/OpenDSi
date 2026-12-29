@@ -109,6 +109,28 @@ __attribute__((target("arm"), optimize("O2"))) static void mask(u16 *fb, const u
 }
 static void draw_tint(u16 *fb, const ui_img_t *im, int x0, int y0, u16 col, u32 ga) { mask(fb, im->a, x0, y0, im->w, im->h, col, ga); }
 
+// Chinese glyphs: 2-bit alpha packed 4 px/byte, row-aligned ((w+3)/4), expanded to 0,10,21,31.
+__attribute__((target("arm"), optimize("O2"))) static void mask_zh(u16 *fb, const u8 *d, int x, int y, int w, int h, u16 col, u32 ga)
+{
+    const u32 M = 0x03E07C1F, cs = (col | (u32)col << 16) & M;
+    static const u8 lv[4] = { 0, 10, 21, 31 };
+    int x0 = x < 0 ? -x : 0, x1 = x + w > 256 ? 256 - x : w;
+    int stride = (w + 3) >> 2;
+    for (int j = 0; j < h; j++, d += stride) {
+        if ((unsigned)(y + j) >= 192) continue;
+        u16 *p = fb + (y + j) * 256 + x + x0;
+        for (int i = x0; i < x1; i++, p++) {
+            u32 a = lv[(d[i >> 2] >> ((i & 3) << 1)) & 3];
+            if (!a) continue;
+            if (ga < 31) a = d31(a * ga);
+            if (a >= 31) { *p = col; continue; }
+            u32 q = (*p | (u32)*p << 16) & M;
+            q = (q + (((cs - q) * (a + (a >> 4))) >> 5)) & M;
+            *p = (u16)(q | q >> 16 | 0x8000);
+        }
+    }
+}
+
 // UTF-8 decoding and Chinese subset glyph lookup (i18n: ui_lang == 1).
 static unsigned utf8_next(const char **s)
 {
@@ -170,7 +192,7 @@ static int draw_text(u16 *fb, const ui_font_t *f, int x, int y, const char *s, u
             x += g->adv;
         } else {
             const ui_zh_glyph_t *g = zh_glyph(zf, cp);
-            if (g) { mask(fb, zf->d + g->off, x + g->x, y + g->y, g->w, g->h, col, ga); x += g->adv; }
+            if (g) { mask_zh(fb, zf->d + g->off, x + g->x, y + g->y, g->w, g->h, col, ga); x += g->adv; }
             else { const ui_glyph_t *q = &f->g['?' - 32]; mask(fb, f->d + q->off, x + q->x, y + q->y, q->w, q->h, col, ga); x += q->adv; }
         }
     }

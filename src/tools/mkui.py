@@ -179,16 +179,29 @@ font('ui_font_xs', 10, 800)
 font('ui_font_s', 13, 700)
 font('ui_font_m', 15, 700)
 
-# ---- Chinese subset: only the glyphs used by i18n.c (Noto Sans CJK SC Bold, SIL OFL 1.1) ----
-# The build itself uses the committed ui_gfx.c and needs no font installed.
+# ---- Chinese glyphs: GB2312 + kana + i18n + common traditional (Noto Sans CJK SC Bold, SIL OFL 1.1) ----
+# Covers user-supplied UTF-8 game/file names, not only the fixed UI strings.
+# Stored as 2-bit alpha (4 levels: 0, 10, 21, 31), 4 pixels per byte, row-aligned, so the
+# repertoire fits in DSi EWRAM. The build uses the committed ui_gfx.c and needs no font installed.
 ZH_TTF = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
 ZH_INDEX = 2                                        # Noto Sans CJK SC Bold
-zh_src = open('src/arm9/source/i18n.c', encoding='utf-8').read()
-zh_chars = set()
-for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', zh_src):
-    s = m.group(1).replace('\\"', '"').replace('\\\\', '\\')
-    zh_chars.update(c for c in s if ord(c) > 127)
-zh_cps = sorted(ord(c) for c in zh_chars)
+def zh_charset():
+    cps = set()
+    for b1 in range(0xA1, 0xF8):                    # GB2312: all hanzi + full-width symbols
+        for b2 in range(0xA1, 0xFF):
+            try: c = bytes((b1, b2)).decode('gb2312')
+            except UnicodeDecodeError: continue
+            cps.add(ord(c))
+    cps.update(range(0x3041, 0x3097))               # hiragana
+    cps.update(range(0x30A1, 0x30FA))               # katakana
+    cps.update(range(0xFF01, 0xFF5F))               # full-width ASCII forms
+    zh_src = open('src/arm9/source/i18n.c', encoding='utf-8').read()
+    for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', zh_src):
+        s = m.group(1).replace('\\"', '"').replace('\\\\', '\\')
+        cps.update(ord(c) for c in s if ord(c) > 127)
+    cps.update(ord(c) for c in '寶夢龍劍俠傳說歷險記國語漢字體畫麵樂園戰爭紀元傳奇書頁電車頭腦體操台灣港澳臺')
+    return sorted(c for c in cps if 0x80 <= c < 0x10000)
+zh_cps = zh_charset()
 def zh_font(name, px):
     f = ImageFont.truetype(ZH_TTF, px, index=ZH_INDEX)
     asc, desc = f.getmetrics()
@@ -199,8 +212,17 @@ def zh_font(name, px):
         w = max(0, bbx[2] - bbx[0]); h = max(0, bbx[3] - bbx[1])
         im = Image.new('L', (max(w, 1), max(h, 1)), 0)
         ImageDraw.Draw(im).text((-bbx[0], -bbx[1]), c, font=f, fill=255)
-        gl.append((cp, len(data), w, h, bbx[0], bbx[1], adv))
-        data += [sharp(v) * 31 // 255 for v in im.getdata()] if w and h else []
+        q = [min(3, sharp(v) * 3 // 255) for v in im.getdata()] if w and h else []
+        off = len(data); stride = (w + 3) // 4
+        for yy in range(h):
+            row = q[yy * w:(yy + 1) * w]
+            for xx in range(stride):
+                b = 0
+                for k in range(4):
+                    p = xx * 4 + k
+                    if p < w: b |= row[p] << (k * 2)
+                data.append(b)
+        gl.append((cp, off, w, h, bbx[0], bbx[1], adv))
     assert max(len(data), 1) < 0x1000000
     out.append('static const u8 %s_d[%d] = {' % (name, max(len(data), 1)))
     for i in range(0, len(data), 40): out.append(','.join(str(v) for v in data[i:i + 40]) + ',')

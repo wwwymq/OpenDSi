@@ -57,7 +57,7 @@ cd src && make                     # makes OpenDSi.nds
 ## Credits and license
 
 Hardware facts: [GBATEK](https://problemkaputt.de/gbatek.htm) by Martin Korth. The SD card, file system and Wi-Fi drivers come from
-[BlocksDS](https://blocksds.skylyrac.net/). The fonts are [Nunito](src/tools/ui_assets/Nunito-OFL.txt) and, for the Chinese subset in this fork, Noto Sans CJK SC Bold (both SIL OFL 1.1).
+[BlocksDS](https://blocksds.skylyrac.net/). The fonts are [Nunito](src/tools/ui_assets/Nunito-OFL.txt) and, for the Chinese glyphs in this fork (GB2312 + kana, to render UTF-8 game names), Noto Sans CJK SC Bold (both SIL OFL 1.1).
 
 Copyright (C) 2026 HorrorPills and the OpenDSi contributors. OpenDSi is free software under the
 [GNU General Public License, version 3](LICENSE). There is no warranty. Parts from other projects keep their own licenses:
