@@ -811,7 +811,7 @@ static void upd_icon(u16 *fb, box_t b, bool sel, u16 c);
 static void home_item(u16 *fb, int i, bool sel)
 {
     const char *const tile_name[3] = { "NDS", "GBA", tr("SD Card") };
-    const char *const tile_path[3] = { "/roms/nds", "/roms/gba", "SD:/" };
+    const char *const tile_path[3] = { "/roms/*.nds", "/roms/*.gba", "SD:/" };
     box_t b = home_box(i);
     u16 ic = sel ? C_WHITE : C_CYAN, tc = sel ? C_WHITE : C_TEXT;
     if (i == 5) { if (home_new) upd_icon(fb, b, sel, ic); return; }
@@ -1023,73 +1023,108 @@ static int kind_of(const char *n)
     return 0;
 }
 // Browse category: 0 = SD card (everything), 1 = NDS, 2 = GBA.
-// The NDS and GBA views show only their own ROM type and hide "saves" folders
-// (other loaders keep .sav files there), so NDS saves/games never appear in GBA.
+// The NDS and GBA views aggregate all matching ROMs anywhere under /roms and hide
+// "saves" folders (other loaders keep .sav files there), so NDS games never appear in GBA.
 static int browse_kind;
 static bool kind_cat(int k, int cat) { return cat == 0 ? k != 0 : k == cat; }
 static bool skip_dir_cat(const char *n, int cat)
 {
     return cat != 0 && (!strcasecmp(n, "saves") || !strcasecmp(n, "save"));
 }
-static int ent_cmp(const void *a, const void *b) { return strcasecmp(*(char *const *)a, *(char *const *)b); }
+static int ent_cmp(const void *a, const void *b) { return strcasecmp(base(*(char *const *)a), base(*(char *const *)b)); }
 static void tabs_make(void);
+// Recursively walk /roms for the NDS/GBA aggregate views: ROMs scattered in
+// sub-folders are all listed by their full SD path, sorted by file name.
+#define WALK_MAX 4
+typedef bool (*flat_cb)(const char *path, void *ctx);
+static void flat_walk(const char *dir, int depth, int cat, flat_cb cb, void *ctx)
+{
+    if (depth > WALK_MAX) return;
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        char p[256];
+        snprintf(p, sizeof(p), "%s/%s", strcmp(dir, "/") ? dir : "", e->d_name);
+        if (e->d_type == DT_DIR) {
+            if (!skip_dir_cat(e->d_name, cat)) flat_walk(p, depth + 1, cat, cb, ctx);
+        } else if (kind_cat(kind_of(e->d_name), cat)) {
+            if (!cb(p, ctx)) break;
+        }
+    }
+    closedir(d);
+}
+static volatile bool pre_run, pre_stop;
+struct flat_ctx { size_t used, cap; char *po; u32 *of; int n; bool ok; };
+static bool flat_read_cb(const char *p, void *v)
+{
+    struct flat_ctx *c = v;
+    if (nent >= EMAX) return false;
+    size_t l = strlen(p) + 2;
+    if (c->used + l > sizeof(pool)) return false;
+    char *q = pool + c->used; c->used += l;
+    q[0] = 0; strcpy(q + 1, p);                         // flag 0 = file, full SD path
+    ent[nent++] = q + 1;
+    return true;
+}
+static bool flat_pre_cb(const char *p, void *v)
+{
+    struct flat_ctx *c = v;
+    cothread_yield();
+    if (pre_stop || c->n >= EMAX) return false;
+    size_t l = strlen(p) + 2;
+    if (c->used + l > sizeof(pool)) return false;
+    if (c->used + l > c->cap || !c->of) {
+        char *q = realloc(c->po, c->cap += 16384); if (q) c->po = q;
+        if (!c->of) c->of = malloc(EMAX * sizeof(*c->of));
+        if (!q || !c->of) { c->ok = false; return false; }
+    }
+    c->po[c->used] = 0; strcpy(c->po + c->used + 1, p);
+    int a = 0, b = c->n;                                // sorted by file name while it grows
+    while (a < b) { int m = (a + b) / 2; if (strcasecmp(base(c->po + c->of[m] + 1), base(p)) <= 0) a = m + 1; else b = m; }
+    memmove(c->of + a + 1, c->of + a, (size_t)(c->n - a) * sizeof(*c->of)); c->of[a] = c->used; c->n++; c->used += l;
+    return true;
+}
 static void dir_read(void)
 {
     nent = 0;
-    size_t used = 0;
-    DIR *d = opendir(bdir);
-    if (!d) return;
-    struct dirent *e;
-    while ((e = readdir(d)) && nent < EMAX) {
-        if (e->d_name[0] == '.') continue;
-        bool isd = e->d_type == DT_DIR;
-        if (isd ? skip_dir_cat(e->d_name, browse_kind) : !kind_cat(kind_of(e->d_name), browse_kind)) continue;
-        size_t l = strlen(e->d_name) + 2;
-        if (used + l > sizeof(pool)) break;
-        char *p = pool + used; used += l;
-        p[0] = isd ? 1 : 0; strcpy(p + 1, e->d_name);       // the byte before the name: folder flag
-        ent[nent++] = p + 1;
+    if (browse_kind) {                                  // NDS / GBA: aggregate all matching ROMs under /roms
+        struct flat_ctx c = { 0 };
+        flat_walk(browse_root, 0, browse_kind, flat_read_cb, &c);
+    } else {                                            // SD card: ordinary folder browsing
+        size_t used = 0;
+        DIR *d = opendir(bdir);
+        if (!d) return;
+        struct dirent *e;
+        while ((e = readdir(d)) && nent < EMAX) {
+            if (e->d_name[0] == '.') continue;
+            bool isd = e->d_type == DT_DIR;
+            size_t l = strlen(e->d_name) + 2;
+            if (used + l > sizeof(pool)) break;
+            char *p = pool + used; used += l;
+            p[0] = isd ? 1 : 0; strcpy(p + 1, e->d_name);   // the byte before the name: folder flag
+            ent[nent++] = p + 1;
+        }
+        closedir(d);
     }
-    closedir(d);
-    qsort(ent, (size_t)nent, sizeof(ent[0]), ent_cmp);      // always alphabetical (folders and games together)
+    qsort(ent, (size_t)nent, sizeof(ent[0]), ent_cmp);   // always alphabetical by file name
     for (int i = 0; i < nent; i++) ent_isdir[i] = (u8)ent[i][-1];
     tabs_make();
 }
-// The lists of /roms/nds and /roms/gba are read in the background while the home screen is shown (about 1.5 ms per game): the browser
-// opens at once. ui_close stops the thread and drops the lists (a game or a computer can change the card).
+// The aggregated NDS and GBA lists are read in the background while the home screen is shown:
+// the browser opens at once. ui_close stops the thread and drops the lists (a game or a computer can change the card).
 static struct { char *pool; u32 *off; int n; bool ready; } pre_l[2];
-static volatile bool pre_run, pre_stop;
-static const char *const pre_dir[2] = { "/roms/nds", "/roms/gba" };
 static int pre_thread(void *arg)
 {
     (void)arg;
     for (u32 t = tm_ms(); !pre_stop && (net_joining() || tm_ms() - t < 300);) cothread_yield();       // not next to a Wi-Fi join
     for (int k = 0; k < 2 && !pre_stop; k++) {
         if (pre_l[k].ready) continue;
-        size_t used = 0, cap = 0; int n = 0; char *po = NULL; u32 *of = NULL;
-        DIR *d = opendir(pre_dir[k]);
-        struct dirent *e;
-        bool ok = d != NULL;
-        while (ok && !pre_stop && (e = readdir(d)) && n < EMAX) {
-            cothread_yield();
-            bool isd = e->d_type == DT_DIR;
-            if (e->d_name[0] == '.' ||
-                (isd ? skip_dir_cat(e->d_name, k + 1) : !kind_cat(kind_of(e->d_name), k + 1))) continue;
-            size_t l = strlen(e->d_name) + 2;
-            if (used + l > sizeof(pool)) break;
-            if (used + l > cap || !of) {
-                char *q = realloc(po, cap += 16384); if (q) po = q;
-                if (!of) of = malloc(EMAX * sizeof(*of));
-                if (!q || !of) { ok = false; break; }
-            }
-            po[used] = isd; strcpy(po + used + 1, e->d_name);
-            int a = 0, b = n;                                    // sorted while it grows (no long step at the end)
-            while (a < b) { int m = (a + b) / 2; if (strcasecmp(po + of[m] + 1, e->d_name) <= 0) a = m + 1; else b = m; }
-            memmove(of + a + 1, of + a, (size_t)(n - a) * sizeof(*of)); of[a] = used; n++; used += l;
-        }
-        if (d) closedir(d);
-        if (!ok || pre_stop) { free(po); free(of); continue; }
-        pre_l[k].pool = po; pre_l[k].off = of; pre_l[k].n = n; pre_l[k].ready = true;
+        struct flat_ctx c = { 0, 0, NULL, NULL, 0, true };
+        flat_walk("/roms", 0, k + 1, flat_pre_cb, &c);
+        if (!c.ok || pre_stop) { free(c.po); free(c.of); continue; }
+        pre_l[k].pool = c.po; pre_l[k].off = c.of; pre_l[k].n = c.n; pre_l[k].ready = true;
     }
     pre_run = false;
     return 0;
@@ -1104,7 +1139,7 @@ static void pre_begin(void)
 }
 static void dir_get(int k)                                          // the list from memory, or from the card
 {
-    if (k < 0 || browse_kind != k + 1 || strcmp(bdir, pre_dir[k]) || !pre_l[k].ready) { pre_end(); dir_read(); return; }
+    if (k < 0 || browse_kind != k + 1 || strcmp(bdir, browse_root) || !pre_l[k].ready) { pre_end(); dir_read(); return; }
     int n = pre_l[k].n; size_t used = 0;
     for (int i = 0; i < n; i++) {
         const char *s = pre_l[k].pool + pre_l[k].off[i]; size_t l = strlen(s + 1) + 2;
@@ -1113,11 +1148,15 @@ static void dir_get(int k)                                          // the list 
     nent = n;
     tabs_make();
 }
-static void ent_path(char *p, int i) { snprintf(p, 256, "%s/%s", strcmp(bdir, "/") ? bdir : "", ent[i]); }
+static void ent_path(char *p, int i)
+{
+    if (ent[i][0] == '/') snprintf(p, 256, "%s", ent[i]);          // aggregate view: full SD path
+    else snprintf(p, 256, "%s/%s", strcmp(bdir, "/") ? bdir : "", ent[i]);
+}
 // Tabs: 0 = star, then only the first letters that games have ('#': digits and signs).
 static char tabc[28];
 static int ntab = 1;
-static char key_of(const char *n) { int c = toupper((unsigned char)n[0]); return c >= 'A' && c <= 'Z' ? (char)c : '#'; }
+static char key_of(const char *n) { int c = toupper((unsigned char)base(n)[0]); return c >= 'A' && c <= 'Z' ? (char)c : '#'; }
 static void tabs_make(void)
 {
     bool has[27] = { 0 };
@@ -1192,7 +1231,7 @@ static void bro_row(u16 *fb, int i, bool sel)
     else if (i - bro_top < ROWS - 1 && i + 1 < bro_cnt) rfill(fb, ROW_X + 6, y + ROW_H - 1, ROW_W - 12, 1, 0, C_PALE, 31);
     const char *nm; bool isd = false, fav, rec = false;
     if (bro_star) { nm = base(star_path(i)); rec = star_is_rec(i); fav = fav_find(star_path(i)) >= 0; }
-    else { nm = ent[i]; isd = ent_isdir[i]; char p[256]; ent_path(p, i); fav = fav_find(p) >= 0; }
+    else { nm = base(ent[i]); isd = ent_isdir[i]; char p[256]; ent_path(p, i); fav = fav_find(p) >= 0; }
     int k = isd ? 0 : kind_of(nm);
     const char *tag = isd ? tr("DIR") : k == 1 ? "NDS" : "GBA";
     u16 tc = isd ? C_GRAY : k == 1 ? C_CYAN : pal->gba;
@@ -1259,7 +1298,7 @@ int ui_browse(int what, char *out, int out_n)
     polled = false;
     browse_kind = what == UI_NDS ? 1 : what == UI_GBA ? 2 : 0;
     if (what != last_what || !bdir[0]) {
-        const char *d = what == UI_NDS ? "/roms/nds" : what == UI_GBA ? "/roms/gba" : "/";
+        const char *d = what == UI_SD ? "/" : "/roms";
         snprintf(browse_root, sizeof(browse_root), "%s", d);
         snprintf(bdir, sizeof(bdir), "%s", d);
         last_what = what; tab = 1; cur = 0; top = 0;

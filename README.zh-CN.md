@@ -17,7 +17,7 @@
 需要装有 [Unlaunch](https://dsi.cfw.guide/) 的任天堂 DSi 和一张 SD 卡。DSi XL 与 3DS 未测试；这是测试版，请先备份存档。
 
 1. 将 `OpenDSi.zip` 解压到 SD 卡根目录。
-2. 把游戏放到 `/roms/gba` 和 `/roms/nds`，也可以之后通过 Wi-Fi 添加。
+2. 把游戏放到 `/roms` 下任意目录：首页「NDS」自动汇总所有 `.nds/.dsi/.srl`，「GBA」自动汇总所有 `.gba`，「SD 卡」可浏览整张卡；也可以之后通过 Wi-Fi 添加。
 3. 开机时按住 **A + B**，选择 **OpenDSi**。
 
 退出游戏：长按 **L + R + START + SELECT**。
@@ -28,7 +28,7 @@
 |---|---|
 | `src/arm9/source/i18n.h`, `i18n.c` | 中英文对照表、`tr()` 与语言状态 |
 | `src/arm9/source/ui.c` | 文本绘制/测量/截断改为 UTF-8 感知，中文按码点二分查字形，`mask_zh()` 解包 2bpp 位图 |
-| `src/arm9/source/ui_gfx.c` | 由 `mkui.py` 生成，含 Noto Sans CJK SC 粗体的 12/14px 字形 7480 个（GB2312 全字集 + 假名 + 常用繁体 + 全角符号，2bpp 位打包以节省内存） |
+| `src/arm9/source/ui_gfx.c` | 由 `mkui.py` 生成，含 Noto Sans CJK SC 粗体的 9/12/14px 三套字形各 7480 个（GB2312 全字集 + 假名 + 常用繁体 + 全角符号，2bpp 位打包以节省内存） |
 | `src/tools/mkui.py` | 生成 GB2312 + 假名 + 常用繁体 + `i18n.c` 全部非 ASCII 字符的 2bpp 字形数据 |
 | `src/tools/ui_assets/upload_zh.json` | 上传网页的中文词条 |
 | `src/tools/mkupload.py`, `upload_page.c` | 生成中英文两套 gzip 网页，由 `ui_lang` 选择 |
