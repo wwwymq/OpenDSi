@@ -105,9 +105,9 @@ static void u_run(void)                                                 // the f
     if (w > 9) rfill(bot_buf, 26, 72, (int)w, 10, 5, C_CYAN, 31);
     u_mb(a, sizeof(a), up.done); u_mb(b, sizeof(b), up.size);
     snprintf(s, sizeof(s), tr("%s of %s MB"), a, b);
-    draw_text(bot_buf, &ui_font_s, 27, text_y(&ui_font_s, 88, 16, s), C_SOFT, 31);
+    draw_text(bot_buf, &ui_font_s, 27, text_y(&ui_font_s, 88, 16, s), s, C_SOFT, 31);
     if (up.last) strcpy(s, tr("Finishing...")); else snprintf(s, sizeof(s), "%lu KB/s", (unsigned long)up.kbs);
-    draw_text(bot_buf, &ui_font_s, 229 - text_w(&ui_font_s, s), text_y(&ui_font_s, 88, 16, s), C_SOFT, 31);
+    draw_text(bot_buf, &ui_font_s, 229 - text_w(&ui_font_s, s), text_y(&ui_font_s, 88, 16, s), s, C_SOFT, 31);
     text_mid(bot_buf, &ui_font_s, 128, 112, 16, tr("Do not turn off the DSi."), C_SOFT);
 }
 static bool u_tick(void)                                                // called by the server while a file arrives

@@ -17,7 +17,7 @@ static void l_item(u16 *fb, int i, bool sel)
     card(fb, b.x, b.y, b.w, b.h - 2, 9, sel);
     u16 c = sel ? C_WHITE : C_TEXT, v = sel ? C_WHITE : C_CYAN;
     int right = b.x + b.w - 10;
-    draw_text(fb, &ui_font_s, b.x + 11, text_y(&ui_font_s, b.y, b.h - 2, r->label), c, 31);
+    draw_text(fb, &ui_font_s, b.x + 11, text_y(&ui_font_s, b.y, b.h - 2, r->label), r->label, c, 31);
     if (r->lock) { right -= 9; draw_tint(fb, &ui_lock, right, b.y + 5, v, 31); right -= 5; }
     char s[36]; snprintf(s, sizeof(s), "%s", r->val);
     if (r->num) {
@@ -28,7 +28,7 @@ static void l_item(u16 *fb, int i, bool sel)
         rfill(fb, x + f - (f > 5 ? 6 : 0), b.y + 6, 10, 10, 5, sel ? C_WHITE : C_CYAN, 31);
     }
     fit(&ui_font_s, s, right - b.x - 20 - text_w(&ui_font_s, r->label));
-    draw_text(fb, &ui_font_s, right - text_w(&ui_font_s, s), text_y(&ui_font_s, b.y, b.h - 2, s), v, 31);
+    draw_text(fb, &ui_font_s, right - text_w(&ui_font_s, s), text_y(&ui_font_s, b.y, b.h - 2, s), s, v, 31);
 }
 static void l_draw(int sel, bool two)                                     // the rows; two: the work of two pictures (the list scrolls at 60 fps)
 {
@@ -177,7 +177,7 @@ static void kb_text(const char *s)
     memcpy(bot_buf + 24 * 256, bg_bot + 24 * 256, 28 * 512);
     rfill(bot_buf, 8, 26, 239, 23, 7, C_CYAN, 31); rfill(bot_buf, 9, 27, 237, 21, 6, C_CARD, 31);
     while (*s && text_w(&ui_font_s, s) > 218) utf8_next(&s);              // the end of a long text
-    int x = draw_text(bot_buf, &ui_font_s, 16, text_y(&ui_font_s, 26, 23, s), C_TEXT, 31);
+    int x = draw_text(bot_buf, &ui_font_s, 16, text_y(&ui_font_s, 26, 23, s), s, C_TEXT, 31);
     rfill(bot_buf, x + 1, 31, 2, 13, 0, C_CYAN, 31);
     bot_rows(24, 52);
 }

@@ -446,7 +446,7 @@ static void draw_batt(u16 *fb, int x, int y, u32 ga)   // 22 x 11 body, a cap, 4
     rrect(fb, x, y, 22, 11, 3, 1, C_SOFT, ga);
     rrect(fb, x + 22, y + 3, 2, 5, 1, 0, C_SOFT, ga);
     for (int i = 0; i < bars; i++) rrect(fb, x + 2 + i * 5, y + 2, 4, 7, 1, 0, c, ga);
-    if (batt & 0x80) draw_text(fb, &ui_font_xs, x + 28, text_y(&ui_font_xs, y, 11, tr("Charging")), C_SOFT, ga);
+    if (batt & 0x80) draw_text(fb, &ui_font_xs, x + 28, text_y(&ui_font_xs, y, 11, tr("Charging")), tr("Charging"), C_SOFT, ga);
 }
 
 // --------------------------------------------------------------- top ----
@@ -460,12 +460,12 @@ static void draw_status(u16 *fb, u32 ga, bool browse)   // the four corners
     draw_batt(fb, 8, 5, ga);
     int w = text_w(&ui_font_s, sd_txt);
     if (w) draw_tint(fb, &ui_sdg, 256 - 8 - w - 13, 4, C_CYAN, ga);
-    draw_text(fb, &ui_font_s, 256 - 8 - w, text_y(&ui_font_s, 4, 12, sd_txt), C_SOFT, ga);
+    draw_text(fb, &ui_font_s, 256 - 8 - w, text_y(&ui_font_s, 4, 12, sd_txt), sd_txt, C_SOFT, ga);
     struct { char k; const char *t; } h2[3] = { { 'A', tr("Open") }, { browse ? 'X' : 'Y', browse ? tr("Favorite") : tr("Tools") }, { 'Y', tr("Delete") } };
     int n = ui_hints == 0 ? 0 : browse ? 3 : net_dev() ? 2 : 1, x = 250;                                  // Tools: development consoles only
     for (int i = n - 1; i >= 0; i--) {                                                // right-aligned
         x -= text_w(&ui_font_s, h2[i].t);
-        draw_text(fb, &ui_font_s, x, text_y(&ui_font_s, 174, 13, h2[i].t), C_SOFT, ga);
+        draw_text(fb, &ui_font_s, x, text_y(&ui_font_s, 174, 13, h2[i].t), h2[i].t, C_SOFT, ga);
         x -= 16;
         key_cap(fb, x, 174, h2[i].k, false, ga);
         x -= 7;
@@ -477,7 +477,7 @@ static void draw_status(u16 *fb, u32 ga, bool browse)   // the four corners
     char s[40];
     snprintf(s, sizeof(s), "%.36s", net_ui_text());
     fit(&ui_font_s, s, x - 27);                                                       // up to the hints
-    draw_text(fb, &ui_font_s, 27, text_y(&ui_font_s, 173, 16, s), C_SOFT, ga);
+    draw_text(fb, &ui_font_s, 27, text_y(&ui_font_s, 173, 16, s), s, C_SOFT, ga);
 }
 
 #define LOGO_X ((256 - 216) / 2)
@@ -703,7 +703,7 @@ static void top_item(const char *folder, const char *name, int kind, bool fav)  
         memcpy(fb + TOP_H * 256, bg_top + TOP_H * 256, (NAME_Y - TOP_H) * 512);
         top_rows(TOP_H, NAME_Y);
         fit(&ui_font_s, s, 230);
-        draw_text(fb, &ui_font_s, 128 - text_w(&ui_font_s, s) / 2, text_y(&ui_font_s, 24, 12, s), C_GRAY, 31);
+        draw_text(fb, &ui_font_s, 128 - text_w(&ui_font_s, s) / 2, text_y(&ui_font_s, 24, 12, s), s, C_GRAY, 31);
         if (name) {
             card(fb, 92, 44, 72, 64, 14, true);
             draw_tint(fb, kind == 1 ? &ui_icon_nds : kind == 2 ? &ui_icon_gba : &ui_icon_sd, 102, 52, C_WHITE, 31);
@@ -780,7 +780,6 @@ static void jingle(void)
 }
 
 // ------------------------------------------------------------- home ----
-const char *const tile_name[3] = { "NDS", "GBA", tr("SD Card") };
 static const ui_img_t *const tile_img[3] = { &ui_icon_nds, &ui_icon_gba, &ui_icon_sd };
 #define HN 6                            // three tiles, Upload, Settings, the update (only when there is one)
 static bool home_new;                   // the update button is shown
@@ -789,6 +788,7 @@ static char clk[32];
 static void upd_icon(u16 *fb, box_t b, bool sel, u16 c);
 static void home_item(u16 *fb, int i, bool sel)
 {
+    const char *const tile_name[3] = { "NDS", "GBA", tr("SD Card") };
     box_t b = home_box(i);
     u16 ic = sel ? C_WHITE : C_CYAN, tc = sel ? C_WHITE : C_TEXT;
     if (i == 5) { if (home_new) upd_icon(fb, b, sel, ic); return; }
@@ -800,7 +800,7 @@ static void home_item(u16 *fb, int i, bool sel)
         const char *t = i == 3 ? tr("Upload") : tr("Settings"); const ui_img_t *g = i == 3 ? &ui_up : &ui_gear;
         int gx = b.x + (b.w - g->w - 7 - text_w(&ui_font_m, t)) / 2;
         draw_tint(fb, g, gx, b.y + (b.h - 2 - g->h) / 2, ic, 31);
-        draw_text(fb, &ui_font_m, gx + g->w + 7, text_y(&ui_font_m, b.y, b.h - 2, t), tc, 31);
+        draw_text(fb, &ui_font_m, gx + g->w + 7, text_y(&ui_font_m, b.y, b.h - 2, t), t, tc, 31);
     }
 }
 static u32 home_rdy;                    // the selected looks that are drawn (bits)
@@ -1151,9 +1151,9 @@ static void bro_row(u16 *fb, int i, bool sel)
     char *dot = strrchr(s, '.'); if (dot && k) *dot = 0;
     int right = ROW_X + ROW_W - 6;
     if (fav) { right -= 13; draw_img(fb, &ui_star, right, y + 4, 31); right -= 4; }
-    if (rec) { right -= text_w(&ui_font_xs, tr("recent")); draw_text(fb, &ui_font_xs, right, text_y(&ui_font_xs, y, ROW_H, tr("recent")), sel ? C_WHITE : C_CYAN, 31); right -= 6; }
+    if (rec) { right -= text_w(&ui_font_xs, tr("recent")); draw_text(fb, &ui_font_xs, right, text_y(&ui_font_xs, y, ROW_H, tr("recent")), tr("recent"), sel ? C_WHITE : C_CYAN, 31); right -= 6; }
     fit(&ui_font_s, s, right - (ROW_X + 43));
-    draw_text(fb, &ui_font_s, ROW_X + 43, text_y(&ui_font_s, y, ROW_H, s), sel ? C_WHITE : C_TEXT, 31);
+    draw_text(fb, &ui_font_s, ROW_X + 43, text_y(&ui_font_s, y, ROW_H, s), s, sel ? C_WHITE : C_TEXT, 31);
 }
 static void bro_bar(void)                                                          // scroll bar
 {
