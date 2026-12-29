@@ -20,7 +20,9 @@
 | `src/arm9/source/ui_setup.h` | Lists, questions, keyboard, settings, Wi-Fi, SD card test, first setup |
 | `src/arm9/source/ui_upload.h` | The screen of the upload mode; Y in the game list: delete a game |
 | `src/arm9/source/upload.c`, `upload_page.c` | The web server of the upload mode and its page. `src/tools/mkupload.py` makes the page from `src/tools/ui_assets/upload.html` |
-| `src/arm9/source/ui_gfx.c`, `ui_gfx.h` | Logo, icons, fonts and jingle. Made by `src/tools/mkui.py` from `src/tools/ui_assets/`: do not edit |
+| `src/arm9/source/ui_gfx.c`, `ui_gfx.h` | Logo, icons, fonts (Latin + Chinese subset) and jingle. Made by `src/tools/mkui.py`: do not edit |
+| `src/arm9/source/i18n.c`, `i18n.h` | `tr()` translation table and `ui_lang` (0 English, 1 Simplified Chinese); saved in `/OpenDSi/volume.cfg` |
+| `src/tools/ui_assets/upload_zh.json` | Chinese strings for the upload web page, applied by `src/tools/mkupload.py` |
 | `src/arm9/source/clock.c` | Internet clock (NTP), regions and summer time |
 | `src/arm9/source/net.c` | Wi-Fi: scan, join, and the developer link |
 
@@ -30,7 +32,7 @@
 |---|---|
 | `setup.cfg` | Its presence means: the first setup is done. Delete it to see the first setup again |
 | `favorites.txt`, `recent.txt` | Favorite games, the three most recent games |
-| `volume.cfg`, `dsihw.cfg` | Game volume; DSi volume and brightness |
+| `volume.cfg`, `dsihw.cfg` | Game volume (also dark mode, update check, crash reports and `lang` in `volume.cfg`); DSi volume and brightness |
 | `clock.cfg` | Region: `tz=<minutes east of UTC> dst=<eu, us, au, nz or none>` |
 | `wifi.cfg` | `wifi=on` or `off`, `ssid=`, `pass=` (plain text) |
 | `upload.part` | A file that arrives in the upload mode. It moves to its folder when it is complete |

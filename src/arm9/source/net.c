@@ -22,6 +22,7 @@
 #include "../../common/odsi_shared.h"
 #include "crash.h"
 #include "net.h"
+#include "i18n.h"
 #include "clock.h"
 #include "telemetry.h"
 
@@ -878,8 +879,8 @@ int net_ui_state(void)                  // 0 off (nothing is shown), 1 not conne
     if (!net_dev() && paused) return clock_state() == 1 ? 2 : 1;
     return net_dev() ? (net_linked() ? 2 : 1) : net_online() ? 2 : 1;
 }
-const char *net_ui_text(void) { return net_dev() ? status_text : paused && clock_state() == 1 ? "Clock set" : net_online() ? "Connected" : st == NS_FAILED ? "No connection" : "Connecting..."; }
-const char *net_ui_ssid(void) { return !cfg_wifi_on ? "Off" : cfg_ssid[0] ? cfg_ssid : "DSi settings"; }
+const char *net_ui_text(void) { return net_dev() ? status_text : tr(paused && clock_state() == 1 ? "Clock set" : net_online() ? "Connected" : st == NS_FAILED ? "No connection" : "Connecting..."); }
+const char *net_ui_ssid(void) { return !cfg_wifi_on ? tr("Off") : cfg_ssid[0] ? cfg_ssid : tr("DSi settings"); }
 
 bool net_joining(void) { return radio_rst || st == NS_SCAN || st == NS_ASSOC || st == NS_RETRY; }     // no long SD work now (it stopped the ARM7 in tests)
 // The player does nothing for a moment: Wi-Fi has done its work (the clock): radio off until the next start (battery; no radio next to SD reads).

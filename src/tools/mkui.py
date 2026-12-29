@@ -3,7 +3,7 @@
 # Usage (from the project root): python3 src/tools/mkui.py
 # Inputs: src/tools/ui_assets/ (logo PNG, Nunito font, SIL OFL 1.1: Nunito-OFL.txt).
 # Images: RGB555 color + 5-bit alpha (0..31) per pixel. Jingle: 8-bit signed PCM.
-import math, random, os
+import math, random, os, re
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 A = 'src/tools/ui_assets/'
@@ -178,6 +178,41 @@ font('ui_font_tab', 9, 800)
 font('ui_font_xs', 10, 800)
 font('ui_font_s', 13, 700)
 font('ui_font_m', 15, 700)
+
+# ---- Chinese subset: only the glyphs used by i18n.c (Noto Sans CJK SC Bold, SIL OFL 1.1) ----
+# The build itself uses the committed ui_gfx.c and needs no font installed.
+ZH_TTF = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
+ZH_INDEX = 2                                        # Noto Sans CJK SC Bold
+zh_src = open('src/arm9/source/i18n.c', encoding='utf-8').read()
+zh_chars = set()
+for m in re.finditer(r'"((?:[^"\\]|\\.)*)"', zh_src):
+    s = m.group(1).replace('\\"', '"').replace('\\\\', '\\')
+    zh_chars.update(c for c in s if ord(c) > 127)
+zh_cps = sorted(ord(c) for c in zh_chars)
+def zh_font(name, px):
+    f = ImageFont.truetype(ZH_TTF, px, index=ZH_INDEX)
+    asc, desc = f.getmetrics()
+    data = []; gl = []
+    for cp in zh_cps:
+        c = chr(cp); adv = round(f.getlength(c))
+        bbx = f.getbbox(c)
+        w = max(0, bbx[2] - bbx[0]); h = max(0, bbx[3] - bbx[1])
+        im = Image.new('L', (max(w, 1), max(h, 1)), 0)
+        ImageDraw.Draw(im).text((-bbx[0], -bbx[1]), c, font=f, fill=255)
+        gl.append((cp, len(data), w, h, bbx[0], bbx[1], adv))
+        data += [sharp(v) * 31 // 255 for v in im.getdata()] if w and h else []
+    assert max(len(data), 1) < 0x1000000
+    out.append('static const u8 %s_d[%d] = {' % (name, max(len(data), 1)))
+    for i in range(0, len(data), 40): out.append(','.join(str(v) for v in data[i:i + 40]) + ',')
+    out.append('};')
+    out.append('static const ui_zh_glyph_t %s_g[%d] = {' % (name, len(gl)))
+    for i in range(0, len(gl), 6):
+        out.append(','.join('{%d,%d,%d,%d,%d,%d,%d}' % g for g in gl[i:i + 6]) + ',')
+    out.append('};')
+    out.append('const ui_zh_font_t %s = { %d, %d, %s_g, %s_d };' % (name, len(gl), asc + desc, name, name))
+    out.append('')
+zh_font('ui_zh_s', 12)
+zh_font('ui_zh_m', 14)
 
 # ---- jingle: airy glass chime (rising, fast), a soft whoosh first ----
 RATE = 16384; N = int(RATE * 1.25)

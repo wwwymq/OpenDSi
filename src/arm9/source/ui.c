@@ -19,6 +19,7 @@
 #include "ui.h"
 #include <time.h>
 #include "ui_gfx.h"
+#include "i18n.h"
 #include "net.h"
 #include "crash.h"
 #include "telemetry.h"
@@ -108,26 +109,70 @@ __attribute__((target("arm"), optimize("O2"))) static void mask(u16 *fb, const u
 }
 static void draw_tint(u16 *fb, const ui_img_t *im, int x0, int y0, u16 col, u32 ga) { mask(fb, im->a, x0, y0, im->w, im->h, col, ga); }
 
+// UTF-8 decoding and Chinese subset glyph lookup (i18n: ui_lang == 1).
+static unsigned utf8_next(const char **s)
+{
+    const unsigned char *p = (const unsigned char *)*s;
+    unsigned c = *p, n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+    unsigned v = n == 1 ? c : c & (0x7F >> n);
+    unsigned i;
+    for (i = 1; i < n && p[i]; i++) v = (v << 6) | (p[i] & 0x3F);
+    for (i = 0; i < n && p[i]; i++) ;
+    *s = (const char *)(p + i);
+    return v;
+}
+static const ui_zh_font_t *zh_of(const ui_font_t *f) { return f == &ui_font_m ? &ui_zh_m : &ui_zh_s; }
+static const ui_zh_glyph_t *zh_glyph(const ui_zh_font_t *zf, unsigned cp)
+{
+    int lo = 0, hi = zf->n - 1;
+    while (lo <= hi) {
+        int m = (lo + hi) >> 1;
+        unsigned v = zf->g[m].cp;
+        if (v == cp) return &zf->g[m];
+        if (v < cp) lo = m + 1; else hi = m - 1;
+    }
+    return NULL;
+}
+
 static int text_w(const ui_font_t *f, const char *s)
 {
-    int w = 0;
-    for (; *s; s++) if (*s >= 32 && *s < 127) w += f->g[*s - 32].adv;
+    int w = 0; const ui_zh_font_t *zf = zh_of(f);
+    for (const char *p = s; *p;) {
+        unsigned cp = utf8_next(&p);
+        if (cp >= 32 && cp < 127) w += f->g[cp - 32].adv;
+        else { const ui_zh_glyph_t *g = zh_glyph(zf, cp); w += g ? g->adv : f->g['?' - 32].adv; }
+    }
     return w;
 }
-// The y that puts the capital letters (H) in the middle of a box (descenders ignored).
-static int cap_y(const ui_font_t *f, int box_y, int box_h)
+// The y that puts the first character's ink in the middle of a box (descenders ignored).
+static int text_y(const ui_font_t *f, int box_y, int box_h, const char *s)
 {
+    const ui_zh_font_t *zf = zh_of(f);
     const ui_glyph_t *h = &f->g['H' - 32];
-    return box_y + (box_h - h->h + 1) / 2 - h->y;
+    int ref_h = h->h, ref_y = h->y;
+    for (const char *p = s; *p;) {
+        unsigned cp = utf8_next(&p);
+        if (cp >= 32 && cp < 127) break;
+        const ui_zh_glyph_t *g = zh_glyph(zf, cp);
+        if (g) { ref_h = g->h; ref_y = g->y; break; }
+    }
+    return box_y + (box_h - ref_h + 1) / 2 - ref_y;
 }
 
 static int draw_text(u16 *fb, const ui_font_t *f, int x, int y, const char *s, u16 col, u32 ga)
 {
-    for (; *s; s++) {
-        if (*s < 32 || *s >= 127) continue;
-        const ui_glyph_t *g = &f->g[*s - 32];
-        mask(fb, f->d + g->off, x + g->x, y + g->y, g->w, g->h, col, ga);
-        x += g->adv;
+    const ui_zh_font_t *zf = zh_of(f);
+    for (const char *p = s; *p;) {
+        unsigned cp = utf8_next(&p);
+        if (cp >= 32 && cp < 127) {
+            const ui_glyph_t *g = &f->g[cp - 32];
+            mask(fb, f->d + g->off, x + g->x, y + g->y, g->w, g->h, col, ga);
+            x += g->adv;
+        } else {
+            const ui_zh_glyph_t *g = zh_glyph(zf, cp);
+            if (g) { mask(fb, zf->d + g->off, x + g->x, y + g->y, g->w, g->h, col, ga); x += g->adv; }
+            else { const ui_glyph_t *q = &f->g['?' - 32]; mask(fb, f->d + q->off, x + q->x, y + q->y, q->w, q->h, col, ga); x += q->adv; }
+        }
     }
     return x;
 }
@@ -138,14 +183,16 @@ static void draw_char_c(u16 *fb, const ui_font_t *f, int bx, int by, int bw, int
     char s[2] = { c, 0 };
     draw_text(fb, f, bx + (bw - g->w + 1) / 2 - g->x, by + (bh - g->h + 1) / 2 - g->y, s, col, ga);
 }
-// Text cut to max_w pixels, "..." at the end.
+// Text cut to max_w pixels, "..." at the end. Never cuts inside a UTF-8 character.
 static void fit(const ui_font_t *f, char *s, int max_w)
 {
     if (text_w(f, s) <= max_w) return;
     int dots = text_w(f, "...");
     int n = (int)strlen(s);
     while (n > 0) {
-        s[--n] = 0;
+        int e = n - 1;
+        while (e > 0 && ((unsigned char)s[e] & 0xC0) == 0x80) e--;
+        s[e] = 0; n = e;
         if (text_w(f, s) + dots <= max_w) break;
     }
     strcat(s, "...");
@@ -224,7 +271,7 @@ static void card(u16 *fb, int x, int y, int w, int h, int r, bool sel)
     if (sel) { rfill(fb, x, y, w, h, r, RGB(4, 19, 24), 31); rfill2(fb, x + 1, y + 1, w - 2, h - 2, r - 1, RGB(9, 24, 29), RGB(5, 20, 26), 31); }
     else { rfill(fb, x, y, w, h, r, C_LINE, 31); rfill(fb, x + 1, y + 1, w - 2, h - 2, r - 1, C_CARD, 31); }
 }
-static void text_mid(u16 *fb, const ui_font_t *f, int cx, int by, int bh, const char *s, u16 c) { draw_text(fb, f, cx - text_w(f, s) / 2, cap_y(f, by, bh), s, c, 31); }
+static void text_mid(u16 *fb, const ui_font_t *f, int cx, int by, int bh, const char *s, u16 c) { draw_text(fb, f, cx - text_w(f, s) / 2, text_y(f, by, bh, s), s, c, 31); }
 static void key_cap(u16 *fb, int x, int y, char k, bool gray, u32 ga)   // a round (A) or a pill [L]
 {
     bool lr = k == 'L' || k == 'R';
@@ -372,7 +419,7 @@ static int sd_thread(void *arg)
         u32 ut = (u32)((tot - fre) / 104857600u), tt = (u32)(tot / 104857600u);   // 0.1 GiB
         snprintf(t, sizeof(t), "%lu.%lu / %lu.%lu GB", (unsigned long)(ut / 10), (unsigned long)(ut % 10),
                  (unsigned long)(tt / 10), (unsigned long)(tt % 10));
-    } else snprintf(t, sizeof(t), "No SD card");
+    } else snprintf(t, sizeof(t), "%s", tr("No SD card"));
     strcpy(sd_txt, t);
     sd_new = true;
     return 0;
@@ -399,7 +446,7 @@ static void draw_batt(u16 *fb, int x, int y, u32 ga)   // 22 x 11 body, a cap, 4
     rrect(fb, x, y, 22, 11, 3, 1, C_SOFT, ga);
     rrect(fb, x + 22, y + 3, 2, 5, 1, 0, C_SOFT, ga);
     for (int i = 0; i < bars; i++) rrect(fb, x + 2 + i * 5, y + 2, 4, 7, 1, 0, c, ga);
-    if (batt & 0x80) draw_text(fb, &ui_font_xs, x + 28, cap_y(&ui_font_xs, y, 11), "Charging", C_SOFT, ga);
+    if (batt & 0x80) draw_text(fb, &ui_font_xs, x + 28, text_y(&ui_font_xs, y, 11, tr("Charging")), C_SOFT, ga);
 }
 
 // --------------------------------------------------------------- top ----
@@ -413,12 +460,12 @@ static void draw_status(u16 *fb, u32 ga, bool browse)   // the four corners
     draw_batt(fb, 8, 5, ga);
     int w = text_w(&ui_font_s, sd_txt);
     if (w) draw_tint(fb, &ui_sdg, 256 - 8 - w - 13, 4, C_CYAN, ga);
-    draw_text(fb, &ui_font_s, 256 - 8 - w, cap_y(&ui_font_s, 4, 12), sd_txt, C_SOFT, ga);
-    struct { char k; const char *t; } h2[3] = { { 'A', "Open" }, { browse ? 'X' : 'Y', browse ? "Favorite" : "Tools" }, { 'Y', "Delete" } };
+    draw_text(fb, &ui_font_s, 256 - 8 - w, text_y(&ui_font_s, 4, 12, sd_txt), C_SOFT, ga);
+    struct { char k; const char *t; } h2[3] = { { 'A', tr("Open") }, { browse ? 'X' : 'Y', browse ? tr("Favorite") : tr("Tools") }, { 'Y', tr("Delete") } };
     int n = ui_hints == 0 ? 0 : browse ? 3 : net_dev() ? 2 : 1, x = 250;                                  // Tools: development consoles only
     for (int i = n - 1; i >= 0; i--) {                                                // right-aligned
         x -= text_w(&ui_font_s, h2[i].t);
-        draw_text(fb, &ui_font_s, x, cap_y(&ui_font_s, 174, 13), h2[i].t, C_SOFT, ga);
+        draw_text(fb, &ui_font_s, x, text_y(&ui_font_s, 174, 13, h2[i].t), C_SOFT, ga);
         x -= 16;
         key_cap(fb, x, 174, h2[i].k, false, ga);
         x -= 7;
@@ -430,7 +477,7 @@ static void draw_status(u16 *fb, u32 ga, bool browse)   // the four corners
     char s[40];
     snprintf(s, sizeof(s), "%.36s", net_ui_text());
     fit(&ui_font_s, s, x - 27);                                                       // up to the hints
-    draw_text(fb, &ui_font_s, 27, cap_y(&ui_font_s, 173, 16), s, C_SOFT, ga);
+    draw_text(fb, &ui_font_s, 27, text_y(&ui_font_s, 173, 16, s), C_SOFT, ga);
 }
 
 #define LOGO_X ((256 - 216) / 2)
@@ -656,7 +703,7 @@ static void top_item(const char *folder, const char *name, int kind, bool fav)  
         memcpy(fb + TOP_H * 256, bg_top + TOP_H * 256, (NAME_Y - TOP_H) * 512);
         top_rows(TOP_H, NAME_Y);
         fit(&ui_font_s, s, 230);
-        draw_text(fb, &ui_font_s, 128 - text_w(&ui_font_s, s) / 2, cap_y(&ui_font_s, 24, 12), s, C_GRAY, 31);
+        draw_text(fb, &ui_font_s, 128 - text_w(&ui_font_s, s) / 2, text_y(&ui_font_s, 24, 12, s), C_GRAY, 31);
         if (name) {
             card(fb, 92, 44, 72, 64, 14, true);
             draw_tint(fb, kind == 1 ? &ui_icon_nds : kind == 2 ? &ui_icon_gba : &ui_icon_sd, 102, 52, C_WHITE, 31);
@@ -733,7 +780,7 @@ static void jingle(void)
 }
 
 // ------------------------------------------------------------- home ----
-static const char *const tile_name[3] = { "NDS", "GBA", "SD Card" };
+const char *const tile_name[3] = { "NDS", "GBA", tr("SD Card") };
 static const ui_img_t *const tile_img[3] = { &ui_icon_nds, &ui_icon_gba, &ui_icon_sd };
 #define HN 6                            // three tiles, Upload, Settings, the update (only when there is one)
 static bool home_new;                   // the update button is shown
@@ -750,10 +797,10 @@ static void home_item(u16 *fb, int i, bool sel)
         draw_tint(fb, tile_img[i], b.x + 12, b.y + 13, ic, 31);
         text_mid(fb, &ui_font_m, b.x + b.w / 2, b.y + 70, 16, tile_name[i], tc);
     } else {
-        const char *t = i == 3 ? "Upload" : "Settings"; const ui_img_t *g = i == 3 ? &ui_up : &ui_gear;
+        const char *t = i == 3 ? tr("Upload") : tr("Settings"); const ui_img_t *g = i == 3 ? &ui_up : &ui_gear;
         int gx = b.x + (b.w - g->w - 7 - text_w(&ui_font_m, t)) / 2;
         draw_tint(fb, g, gx, b.y + (b.h - 2 - g->h) / 2, ic, 31);
-        draw_text(fb, &ui_font_m, gx + g->w + 7, cap_y(&ui_font_m, b.y, b.h - 2), t, tc, 31);
+        draw_text(fb, &ui_font_m, gx + g->w + 7, text_y(&ui_font_m, b.y, b.h - 2, t), tc, 31);
     }
 }
 static u32 home_rdy;                    // the selected looks that are drawn (bits)
@@ -781,7 +828,7 @@ static void home_bot(int sel)
     for (int i = 0; i < HN; i++) home_item(bot_buf, i, false);
     home_rdy = 0; home_sel(sel);
     char v[56];
-    snprintf(v, sizeof(v), home_new ? "OpenDSi %s - version %s is available" : "OpenDSi %s", ODSI_VERSION, upd_ver);     // quiet, light gray
+    snprintf(v, sizeof(v), home_new ? tr("OpenDSi %s - version %s is available") : "OpenDSi %s", ODSI_VERSION, upd_ver);     // quiet, light gray
     text_mid(bot_buf, &ui_font_xs, 128, 177, 11, v, home_new ? C_CYAN : pal->ver);
     sel_box = home_box(sel); bot_rows(0, 192);                                       // on the screen in the next VBlank
 }
@@ -1095,7 +1142,7 @@ static void bro_row(u16 *fb, int i, bool sel)
     if (bro_star) { nm = base(star_path(i)); rec = i < nrec; fav = fav_find(star_path(i)) >= 0; }
     else { nm = ent[i]; isd = ent_isdir[i]; char p[256]; ent_path(p, i); fav = fav_find(p) >= 0; }
     int k = isd ? 0 : kind_of(nm);
-    const char *tag = isd ? "DIR" : k == 1 ? "NDS" : "GBA";
+    const char *tag = isd ? tr("DIR") : k == 1 ? "NDS" : "GBA";
     u16 tc = isd ? C_GRAY : k == 1 ? C_CYAN : pal->gba;
     rfill(fb, ROW_X + 5, y + 4, 32, 13, 6, sel ? C_WHITE : tc, 31);
     text_mid(fb, &ui_font_xs, ROW_X + 21, y + 4, 13, tag, sel ? RGB(4, 18, 23) : C_WHITE);
@@ -1104,9 +1151,9 @@ static void bro_row(u16 *fb, int i, bool sel)
     char *dot = strrchr(s, '.'); if (dot && k) *dot = 0;
     int right = ROW_X + ROW_W - 6;
     if (fav) { right -= 13; draw_img(fb, &ui_star, right, y + 4, 31); right -= 4; }
-    if (rec) { right -= text_w(&ui_font_xs, "recent"); draw_text(fb, &ui_font_xs, right, cap_y(&ui_font_xs, y, ROW_H), "recent", sel ? C_WHITE : C_CYAN, 31); right -= 6; }
+    if (rec) { right -= text_w(&ui_font_xs, tr("recent")); draw_text(fb, &ui_font_xs, right, text_y(&ui_font_xs, y, ROW_H, tr("recent")), sel ? C_WHITE : C_CYAN, 31); right -= 6; }
     fit(&ui_font_s, s, right - (ROW_X + 43));
-    draw_text(fb, &ui_font_s, ROW_X + 43, cap_y(&ui_font_s, y, ROW_H), s, sel ? C_WHITE : C_TEXT, 31);
+    draw_text(fb, &ui_font_s, ROW_X + 43, text_y(&ui_font_s, y, ROW_H, s), sel ? C_WHITE : C_TEXT, 31);
 }
 static void bro_bar(void)                                                          // scroll bar
 {
@@ -1126,8 +1173,8 @@ static void bro_list(int part)                                                  
     for (int r = part * ROWS / 2; r < (part + 1) * ROWS / 2; r++) bro_row(fb, bro_top + r, false);
     if (!part) return;
     if (!bro_cnt) {
-        text_mid(fb, &ui_font_s, 128, 92, 16, bro_star ? "No recent or favorite games yet" : "No games here", C_SOFT);
-        text_mid(fb, &ui_font_xs, 128, 110, 12, bro_star ? "X on a game adds a favorite" : "Copy your games to the SD card: /roms", C_GRAY);
+        text_mid(fb, &ui_font_s, 128, 92, 16, bro_star ? tr("No recent or favorite games yet") : tr("No games here"), C_SOFT);
+        text_mid(fb, &ui_font_xs, 128, 110, 12, bro_star ? tr("X on a game adds a favorite") : tr("Copy your games to the SD card: /roms"), C_GRAY);
     }
     bro_bar();
     bot_rows(21, 192);
@@ -1201,7 +1248,7 @@ int ui_browse(int what, char *out, int out_n)
                 else ent_path(p, cur);
                 nm = base(p); k = (!star && ent_isdir[cur]) ? 0 : kind_of(nm); fav = fav_find(p) >= 0;
             }
-            PT(3, top_item(star ? "Recent and favorites" : bdir, nm, k, fav));
+            PT(3, top_item(star ? tr("Recent and favorites") : bdir, nm, k, fav));
             redraw_top = false;
         } else top_tick();
         ui_idle();

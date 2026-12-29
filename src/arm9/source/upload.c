@@ -33,6 +33,7 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include "upload.h"
+#include "i18n.h"
 #ifdef ARM9
 #include <nds.h>
 #include "crash.h"
@@ -76,7 +77,8 @@ static void answer(conn_t *c, const char *status, const char *type, const void *
 {
     char h[520];
     int k = snprintf(h, sizeof(h), "HTTP/1.1 %s\r\nContent-Type: %s\r\nContent-Length: %u\r\nConnection: close\r\nCache-Control: no-store\r\n"
-        "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n%s\r\n", status, type, (unsigned)n, body != up_page ? "" :
+        "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n%s\r\n", status, type, (unsigned)n,
+        body != up_page && body != up_page_zh ? "" :
         "Content-Encoding: gzip\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
         "img-src data:; font-src data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'\r\n");
     if (put_all(c->s, h, (size_t)k)) put_all(c->s, body, n);
@@ -409,7 +411,7 @@ static void serve(conn_t *c, int hn)
     *u++ = 0; *e = 0;
     char *q = strchr(u, '?'); if (q) *q++ = 0;
     bool get = !strcmp(b, "GET");
-    if (get && !strcmp(u, "/")) { up.seen++; answer(c, "200 OK", "text/html; charset=utf-8", up_page, up_page_n); }
+    if (get && !strcmp(u, "/")) { up.seen++; answer(c, "200 OK", "text/html; charset=utf-8", ui_lang ? up_page_zh : up_page, ui_lang ? up_page_zh_n : up_page_n); }
     else if (get && !strcmp(u, "/check")) do_check(c, q);
     else if (get && !strcmp(u, "/list")) do_list(c, q);
     else if (get && !strcmp(u, "/file")) do_get(c, q);

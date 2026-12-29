@@ -12,32 +12,32 @@ static void upd_icon(u16 *fb, box_t b, bool sel, u16 c)               // an arro
 static void upd_page(const char *l)
 {
     const char *ln[] = { l, "", "", "Do not turn the DSi off." };
-    msg_page("Update", ln, 4);
+    msg_page(tr("Update"), ln, 4);
 }
 static int ui_update(bool test)                                          // -2: work for the caller, else 0
 {
-    static const char *const why[] = { "", "No connection. Try again later.", "No connection. Try again later.", "The file is not there. Try again later.", "The SD card did not take the file.", "The file is damaged. Try again.", "The file is not from OpenDSi.", "You stopped it." };
-    char a[48], b[48]; const char *l[] = { a, b, "Your games and saves stay." };
-    snprintf(a, sizeof(a), "Version %s is available.", upd_ver); snprintf(b, sizeof(b), "You have version %s.", ODSI_VERSION);
-    if (!test) { int r = ask("Update", l, 3, "Update now", "Later"); if (r) return r == -2 ? -2 : 0; }
-    snprintf(a, sizeof(a), "Loading version %s...", upd_ver);
-    upd_page(a); u_button("Cancel"); upd_install();
+    const char *const why[] = { "", tr("No connection. Try again later."), tr("No connection. Try again later."), tr("The file is not there. Try again later."), tr("The SD card did not take the file."), tr("The file is damaged. Try again."), tr("The file is not from OpenDSi."), tr("You stopped it.") };
+    char a[48], b[48]; const char *l[] = { a, b, tr("Your games and saves stay.") };
+    snprintf(a, sizeof(a), tr("Version %s is available."), upd_ver); snprintf(b, sizeof(b), tr("You have version %s."), ODSI_VERSION);
+    if (!test) { int r = ask(tr("Update"), l, 3, tr("Update now"), tr("Later")); if (r) return r == -2 ? -2 : 0; }
+    snprintf(a, sizeof(a), tr("Loading version %s..."), upd_ver);
+    upd_page(a); u_button(tr("Cancel")); upd_install();
     for (int was = -1, st = UPS_LOAD; upd_state != UPS_DONE && upd_state != UPS_FAIL;) {
         for (int i = 0; i < 8; i++) cothread_yield();
         vb_wait(); top_tick(); crash_poll(); keys_read();
         if (st == UPS_LOAD && u_pressed()) { upd_stop(); continue; }
-        if (upd_state != st) { st = upd_state; if (st == UPS_CHECK) { upd_page("Checking the file..."); was = -1; } }
+        if (upd_state != st) { st = upd_state; if (st == UPS_CHECK) { upd_page(tr("Checking the file...")); was = -1; } }
         int p = st == UPS_CHECK ? 180 : upd_size ? (int)(upd_got / 256 * 180 / (upd_size / 256 + 1)) : 0;
         if (p != was) { was = p; rfill(bot_buf, 38, 84, 180, 10, 5, C_PALE, 31); if (p > 9) rfill(bot_buf, 38, 84, p, 10, 5, C_CYAN, 31); bot_rows(82, 96); }
     }
     if (upd_state == UPS_DONE) {
-        static const char *const ok[] = { "The new version is installed.", "The DSi restarts now." };
-        msg_page("Update", ok, 2); for (int i = 0; i < 60; i++) { vb_wait(); crash_poll(); }
+        const char *const ok[] = { tr("The new version is installed."), tr("The DSi restarts now.") };
+        msg_page(tr("Update"), ok, 2); for (int i = 0; i < 60; i++) { vb_wait(); crash_poll(); }
         BOOTLOG("UPDATE", "restart version=%s", upd_ver); tm_flush();
         ui_restart_self(); systemReboot(); for (;;) { crash_main_beat++; swiWaitForVBlank(); }
     }
-    const char *f[] = { "OpenDSi is not changed.", why[upd_err & 7] };
-    return test ? 0 : ask("Update", f, 2, "OK", NULL) == -2 ? -2 : 0;
+    const char *f[] = { tr("OpenDSi is not changed."), why[upd_err & 7] };
+    return test ? 0 : ask(tr("Update"), f, 2, tr("OK"), NULL) == -2 ? -2 : 0;
 }
 static void test_update(void)                                         // UITEST 4: as if the player presses the button
 {

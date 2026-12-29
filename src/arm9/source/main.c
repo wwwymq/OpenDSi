@@ -18,6 +18,7 @@
 #include "nds_loader.h"
 #include "net.h"
 #include "ui.h"
+#include "i18n.h"
 #include "update.h"
 #include "report.h"
 #include "telemetry.h"
@@ -1403,7 +1404,7 @@ static void volume_set(u32 pct, bool save)
     if (save && tm_sd_ok) {
         int rp = rep_cfg();
         FILE *f = fopen(ODSI_DIR "/volume.cfg", "w");
-        if (f) { fprintf(f, "%lu %d %d %d\n", (unsigned long)pct, ui_dark, (int)upd_off, rp); fclose(f); }
+        if (f) { fprintf(f, "%lu %d %d %d %d\n", (unsigned long)pct, ui_dark, (int)upd_off, rp, ui_lang); fclose(f); }
     }
     BOOTLOG("VOLUME", "pct=%lu saved=%d", (unsigned long)pct, (int)save);
 }
@@ -1412,8 +1413,10 @@ static void volume_load(void)
 {
     FILE *f = tm_sd_ok ? fopen(ODSI_DIR "/volume.cfg", "r") : NULL;
     if (!f) return;
-    unsigned long v = 100; int d = 0, u = 0;                    // also the dark mode and the update check: one file, no time lost at the start
-    if (fscanf(f, "%lu %d %d", &v, &d, &u) >= 1) { ui_dark = d; upd_off = u != 0; volume_set((u32)v, false); }
+    unsigned long v = 100; int d = 0, u = 0, rp = 0, lg = 0;    // also dark mode, update check, reports and language: one file
+    if (fscanf(f, "%lu %d %d %d %d", &v, &d, &u, &rp, &lg) >= 1) {
+        ui_dark = d; upd_off = u != 0; ui_lang = lg != 0; volume_set((u32)v, false);
+    }
     fclose(f);
 }
 
@@ -1467,9 +1470,9 @@ static int settings_ui(void)
     bool hw = dsihw_get(&set_hv, &hb0);
     set_gv = (int)gbaa_volume_pct; set_hb = hb0 + 1;
     ui_setting_t it[3] = {
-        { "Game volume", &set_gv, 0, 100, 10, " %", set_gv_apply },
-        { "DSi volume", &set_hv, 0, 31, 1, " / 31", set_hw_apply },
-        { "Brightness", &set_hb, 1, 5, 1, " / 5", set_hw_apply },
+        { tr("Game volume"), &set_gv, 0, 100, 10, " %", set_gv_apply },
+        { tr("DSi volume"), &set_hv, 0, 31, 1, " / 31", set_hw_apply },
+        { tr("Brightness"), &set_hb, 1, 5, 1, " / 5", set_hw_apply },
     };
     int gv = set_gv, hv = set_hv, hb = set_hb, dk = ui_dark, uo = upd_off, ro = rep_on, r = ui_settings(it, hw ? 3 : 1);
     if (set_gv != gv || dk != ui_dark || uo != upd_off || ro != rep_on) volume_set((u32)set_gv, true);

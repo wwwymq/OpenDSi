@@ -36,14 +36,14 @@ COLD static int delete_ask(const char *p)
     int r = 0; bool save = false;
     ui_hints = 0; top_status(true);
     if (strrchr(p, '/') == p || !strncasecmp(p, ODSI_DIR "/", sizeof(ODSI_DIR)) || !strncasecmp(p, "/_nds/", 6)) {   // OpenDSi itself, other loaders
-        ln[1] = "This file is not in a game folder."; ln[2] = "OpenDSi does not delete it.";
-        r = ask("Not deleted", ln, 3, "OK", NULL) == -2 ? -2 : 0;
+        ln[1] = tr("This file is not in a game folder."); ln[2] = tr("OpenDSi does not delete it.");
+        r = ask(tr("Not deleted"), ln, 3, tr("OK"), NULL) == -2 ? -2 : 0;
     } else {
-        ln[1] = "It is removed from the SD card.";
-        r = ask("Delete this game?", ln, 2, "Keep", "Delete");
+        ln[1] = tr("It is removed from the SD card.");
+        r = ask(tr("Delete this game?"), ln, 2, tr("Keep"), tr("Delete"));
         if (r == 1 && up_has_save(p)) {                                             // both questions come before the first change
-            ln[1] = "Your progress in this game."; 
-            r = ask("Delete its save too?", ln, 2, "Keep save", "Delete");
+            ln[1] = tr("Your progress in this game."); 
+            r = ask(tr("Delete its save too?"), ln, 2, tr("Keep save"), tr("Delete"));
             save = r == 1;
             if (r == 0) r = 1;
         }
@@ -59,8 +59,8 @@ COLD static int delete_ask(const char *p)
             tabs_make(); break;
         }
         if (e) {
-            ln[1] = e == 1 ? "The file is still on the card." : "The game is gone, its save is not."; ln[2] = "Is the SD card locked?";
-            r = ask("The card said no", ln, 3, "OK", NULL) == -2 ? -2 : e == 2;
+            ln[1] = e == 1 ? tr("The file is still on the card.") : tr("The game is gone, its save is not."); ln[2] = tr("Is the SD card locked?");
+            r = ask(tr("The card said no"), ln, 3, tr("OK"), NULL) == -2 ? -2 : e == 2;
         }
     }
     ui_hints = 1;
@@ -86,13 +86,13 @@ static void u_wait(const char *ip)                                      // the a
 {
     char s[40];
     u_panel();
-    text_mid(bot_buf, &ui_font_s, 128, 41, 16, "Open this address in a browser:", C_TEXT);
+    text_mid(bot_buf, &ui_font_s, 128, 41, 16, tr("Open this address in a browser:"), C_TEXT);
     rfill(bot_buf, 26, 62, 204, 28, 10, C_PALE, 31);
     snprintf(s, sizeof(s), "http://%s", ip);
     text_mid(bot_buf, &ui_font_m, 128, 62, 28, s, C_CYAN);
-    if (up.files) snprintf(s, sizeof(s), up.files == 1 ? "1 file added." : "%d files added.", up.files);
-    text_mid(bot_buf, &ui_font_s, 128, 97, 16, up.files ? s : "Your computer or phone must be in", up.files ? C_CYAN : C_SOFT);
-    if (!up.files) text_mid(bot_buf, &ui_font_s, 128, 113, 16, "the same network as this DSi.", C_SOFT);
+    if (up.files) snprintf(s, sizeof(s), up.files == 1 ? tr("1 file added.") : tr("%d files added."), up.files);
+    text_mid(bot_buf, &ui_font_s, 128, 97, 16, up.files ? s : tr("Your computer or phone must be in"), up.files ? C_CYAN : C_SOFT);
+    if (!up.files) text_mid(bot_buf, &ui_font_s, 128, 113, 16, tr("the same network as this DSi."), C_SOFT);
 }
 static void u_run(void)                                                 // the file that arrives
 {
@@ -104,11 +104,11 @@ static void u_run(void)                                                 // the f
     u32 w = (u32)((u64)204 * up.done / (up.size ? up.size : 1));
     if (w > 9) rfill(bot_buf, 26, 72, (int)w, 10, 5, C_CYAN, 31);
     u_mb(a, sizeof(a), up.done); u_mb(b, sizeof(b), up.size);
-    snprintf(s, sizeof(s), "%s of %s MB", a, b);
-    draw_text(bot_buf, &ui_font_s, 27, cap_y(&ui_font_s, 88, 16), s, C_SOFT, 31);
-    if (up.last) strcpy(s, "Finishing..."); else snprintf(s, sizeof(s), "%lu KB/s", (unsigned long)up.kbs);
-    draw_text(bot_buf, &ui_font_s, 229 - text_w(&ui_font_s, s), cap_y(&ui_font_s, 88, 16), s, C_SOFT, 31);
-    text_mid(bot_buf, &ui_font_s, 128, 112, 16, "Do not turn off the DSi.", C_SOFT);
+    snprintf(s, sizeof(s), tr("%s of %s MB"), a, b);
+    draw_text(bot_buf, &ui_font_s, 27, text_y(&ui_font_s, 88, 16, s), C_SOFT, 31);
+    if (up.last) strcpy(s, tr("Finishing...")); else snprintf(s, sizeof(s), "%lu KB/s", (unsigned long)up.kbs);
+    draw_text(bot_buf, &ui_font_s, 229 - text_w(&ui_font_s, s), text_y(&ui_font_s, 88, 16, s), C_SOFT, 31);
+    text_mid(bot_buf, &ui_font_s, 128, 112, 16, tr("Do not turn off the DSi."), C_SOFT);
 }
 static bool u_tick(void)                                                // called by the server while a file arrives
 {
@@ -116,7 +116,7 @@ static bool u_tick(void)                                                // calle
     if (!up.busy) return true;                                          // the page itself or a list: too short for a screen
     keys_read();
     if (u_pressed()) u_stop = true;
-    if (!u_look) { u_look = true; u_button("Stop"); u_run(); u_t = tm_ms(); vb_wait(); }
+    if (!u_look) { u_look = true; u_button(tr("Stop")); u_run(); u_t = tm_ms(); vb_wait(); }
     else if (up.last || tm_ms() - u_t > 250) { u_t = tm_ms(); u_run(); vb_wait(); }
     return !u_stop;
 }
@@ -125,14 +125,14 @@ __attribute__((section(".text.up_screen"))) int ui_upload(int test_s)   // secti
 {
     ui_video(); polled = false;
     if (!net_ui_state()) {                                               // Wi-Fi is off
-        static const char *const l[] = { "To add games with your computer or", "phone, OpenDSi needs Wi-Fi." };
+        const char *const l[] = { tr("To add games with your computer or"), tr("phone, OpenDSi needs Wi-Fi.") };
         top_home();
-        int a = ask("Upload", l, 2, "Set up", "Cancel");
+        int a = ask(tr("Upload"), l, 2, tr("Set up"), tr("Cancel"));
         if (a == -2 || (!a && wifi_run() == -2)) return UI_POLL;
         if (!net_ui_state()) return UI_BACK;
     }
-    static const char *const con[] = { "Connecting...", "This can take a moment." };
-    static const char *const bad[] = { "No connection to the network.", "Look at Settings, Wi-Fi." };
+    const char *const con[] = { tr("Connecting..."), tr("This can take a moment.") };
+    const char *const bad[] = { tr("No connection to the network."), tr("Look at Settings, Wi-Fi.") };
     int res = UI_BACK, files = 0; char ip[16] = "", now[16];
     ui_hints = 0; top_home();
     bool ok = net_serve(true), open = false, first = true;
@@ -144,11 +144,11 @@ __attribute__((section(".text.up_screen"))) int ui_upload(int test_s)   // secti
         top_tick();
         if (!net_online()) {                                             // joining, or the network went away
             if (open) { up_close(); open = false; first = true; t0 = tm_ms(); }
-            if (first) { first = false; msg_page("Upload", con, 2); u_button("Cancel"); }
+            if (first) { first = false; msg_page(tr("Upload"), con, 2); u_button(tr("Cancel")); }
             if (u_pressed()) break;
             if (!ok || net_off_or_failed() || tm_ms() - t0 > 45000) {
                 if (test_s) break;
-                int a = ask("Upload", bad, 2, "Try again", "Cancel");
+                int a = ask(tr("Upload"), bad, 2, tr("Try again"), tr("Cancel"));
                 if (a) { res = a == -2 ? UI_POLL : UI_BACK; break; }
                 ok = net_serve(true); first = true; t0 = tm_ms();
             }
@@ -159,14 +159,14 @@ __attribute__((section(".text.up_screen"))) int ui_upload(int test_s)   // secti
             int n = up.files; bool ch = up.changed;
             strcpy(ip, now);
             open = up_open(ip, 80, u_tick); up.files = n; up.changed = ch;
-            if (!open) { first = true; ok = false; BOOTLOG("UPLOAD", "state=no_server"); static const char *const e[] = { "The upload mode did not start.", "Turn the DSi off and on." }; if (!test_s) ask("Upload", e, 2, "OK", NULL); break; }
+            if (!open) { first = true; ok = false; BOOTLOG("UPLOAD", "state=no_server"); const char *const e[] = { tr("The upload mode did not start."), tr("Turn the DSi off and on.") }; if (!test_s) ask(tr("Upload"), e, 2, tr("OK"), NULL); break; }
             BOOTLOG("UPLOAD", "state=open ip=%s", ip);
             tt_n = 15; top_tick();                                       // "Connected" now: the first visitor can keep us busy for long
-            msg_page("Upload", con, 0); u_wait(ip); u_button("Close"); u_look = false;
+            msg_page(tr("Upload"), con, 0); u_wait(ip); u_button(tr("Close")); u_look = false;
         }
         if (u_pressed()) break;
         for (int i = 0; i < 4; i++) { up_poll(); cothread_yield(); }
-        if (u_look) { u_look = u_stop = false; u_wait(ip); u_button("Close"); }     // a file came, or was stopped
+        if (u_look) { u_look = u_stop = false; u_wait(ip); u_button(tr("Close")); }     // a file came, or was stopped
     }
     files = up.files;
     up_close(); net_serve(false);
